@@ -1,0 +1,21 @@
+# Dependabot: weekly PRs to bump the pinned Python packages and the GitHub Actions.
+# Each PR runs lint.yml, so a bump that breaks ruff / mypy is caught before merging.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"  # requirements.txt and requirements-dev.txt
+    schedule:
+      interval: "weekly"
+    groups:
+      # one PR for all minor/patch bumps; major versions get their own PR
+      python-minor-and-patch:
+        update-types: ["minor", "patch"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "github-actions"
+    directory: "/"  # .github/workflows/*.yml
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns: ["*"]

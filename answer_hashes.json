@@ -350,5 +350,54 @@
     "day_12": {
       "part_one": "f64f410744d9470ffe2d6b9ee6f042cdffcc42a745d2568146e8782ea828ff48"
     }
+  },
+  "AdventOfCode2026": {
+    "day_01": {
+      "part_one": "ae73eb82429f4da62ab203537e7a1874d2535bca96ff5499c122c1a0d708a749",
+      "part_two": "45f4dd003134e889ef1d080871c09d75e76eec4454a4e38e1c6a4b8d933321c0"
+    },
+    "day_02": {
+      "part_one": "9c67d3b75b1e8364898454889940f9cb70b4022532d0aaaf1f1d979504b149f4",
+      "part_two": "808d3b2985495841f3b3ece233a708bb37b7f07823b1283f4f51e4a33cf35905"
+    },
+    "day_03": {
+      "part_one": "e6f47e008cc58b38596e6fdf2f50a0fea93fd10543e652522aeab3aa71355719",
+      "part_two": "ed5667b58b1a81344b92381e198ec4a36d5ce86688561d30219c02c066159a61"
+    },
+    "day_04": {
+      "part_one": "ebafcf01f985fd121457e80f9598310c835f2403eef8e4eed1c23eff91d30549",
+      "part_two": "cdbe4e7e26e3a55307dac9da65edc0d33fa6b54f79a83373cb997770856c23bd"
+    },
+    "day_05": {
+      "part_one": "79113765c9b7d68839422b6221d02fc97323ff61ac02e38fb1055b89962fb74a",
+      "part_two": "d62c2d226e163ab53d61c40f7b0b36fe58f08013648399a70196307ab3ea24ed"
+    },
+    "day_06": {
+      "part_one": "f0cbba2470c7c8706fe77e8d88e947ed8c33100409ffb51ae1af99af7d3077a8",
+      "part_two": "66ba42f5a348db0b064c350406d85dbf23b495e5b01479dd64c7e16ae1345ff3"
+    },
+    "day_07": {
+      "part_one": "6e441d047c1b30c2ef493b5eb884afcf6a9d26456a1d1674fc0c7c34f1982a02",
+      "part_two": "265f486207bdb2111e3a9244d7a899096359bbd7a8f5b47b88457ca3ab9f18b9"
+    },
+    "day_08": {
+      "part_one": "cab85645eeda29056a81337d509f616a4e137a900d2894f862fdfd737afdd1bc",
+      "part_two": "c1502afe8e25b51dc176982d1d6bb54e9ad5c19ce8920cd8b3949fffb8a38abf"
+    },
+    "day_09": {
+      "part_one": "635dc548e3685614897c3fa761a95c82b9499b005d1b4b27ea091bd396ae5a90",
+      "part_two": "bbf7c26d360babe10072f2a8c85c3b74f88432aac681ad94a8f377d404c1a675"
+    },
+    "day_10": {
+      "part_one": "b97d25f2ea62a8b1a5f3977fb6ca8b1cda7486c339419cb2433338ccd8af24c2",
+      "part_two": "a3cf0c8b384efc7cea3b7fdcbc6464c196de9cc74ae26e0e5d553695e18fa7b5"
+    },
+    "day_11": {
+      "part_one": "58ac16768b0ece41edce02256a036f54fc2c29048e635f42c91f858aac866fae",
+      "part_two": "4c9fd1dcf83907f9c11d8a5bfc42a90b51318724e2281a233b60523aa7054a60"
+    },
+    "day_12": {
+      "part_one": "ed524a0e8beda199cbee77d290ba63336ad11f88864b957e47065ed637b30be0"
+    }
   }
 }

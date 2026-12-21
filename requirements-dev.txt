@@ -1,9 +1,10 @@
 # Advent of Code - development / lint dependencies
 # Install with: pip install -r requirements-dev.txt
+# Versions are pinned; Dependabot (.github/dependabot.yml) opens PRs to bump them.
 
 # Linter + formatter (configuration lives in pyproject.toml)
-ruff
+ruff==0.17.8
 
 # Type checker and maintainability-index reporter (run in CI)
-mypy
-radon
+mypy==2.5.0
+radon==6.0.1

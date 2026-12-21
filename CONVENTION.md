@@ -29,7 +29,8 @@ AdventOfCode/
 │   ├── workflows/aoc.yml       # benchmark + deploy GitHub Pages
 │   ├── workflows/lint.yml      # ruff + mypy + radon quality gate
 │   ├── age-public-key.txt      # age recipient (safe to commit)
-│   └── scripts/build_site.py   # renders docs/index.html from benchmarks.json
+│   ├── scripts/build_site.py   # renders docs/index.html from benchmarks + history
+│   └── scripts/update_history.py  # appends the current run to docs/history.json
 └── CONVENTION.md
 ```
 
@@ -189,15 +190,33 @@ AdventOfCodeXXXX/day_NN/
 
 Python **3.14** is used across both workflows.
 
-### Workflow: `.github/workflows/aoc.yml` (benchmark + deploy)
+### Workflow: `.github/workflows/aoc.yml` (benchmark + history + deploy)
+
+Two jobs, so the puzzle code never runs with write access:
+
+**`benchmark`** (read-only):
 
 1. Installs runtime deps via `pip install -r requirements.txt`
 2. Installs `age` from the Ubuntu repos (`apt-get install -y age`)
 3. Decrypts all `input.txt.age` files using the `AGE_SECRET_KEY` secret
 4. Benchmarks every solution (median of 5 runs, `BENCH_RUNS: "5"`) and writes
    `docs/benchmarks.json` — timings and hash-verification status only, **no answers**
-5. Builds the static site (`build_site.py`) from that JSON and deploys `docs/`
-   to GitHub Pages
+5. Passes `benchmarks.json` to the next job as a workflow artifact
+
+**`publish`** (`contents: write` + Pages permissions; runs no puzzle code):
+
+1. Downloads `history.json` from the `benchmark-history` GitHub release. Only a
+   missing release (the very first run) starts a new history; any other error
+   fails the job, so the history can't be wiped by a transient failure
+2. Appends this run with `update_history.py` (per-year totals and every part's
+   median, plus commit and run links — timings only)
+3. Builds the static site (`build_site.py`) and uploads `history.json` back to the
+   release (created on the first run, `--latest=false` so it never shows as the
+   repo's latest release)
+4. Deploys `docs/` to GitHub Pages
+
+Runs share one concurrency group with `cancel-in-progress: false`: a new push
+waits for the running workflow instead of cancelling it mid-update.
 
 ### Workflow: `.github/workflows/lint.yml` (quality gate)
 
@@ -209,7 +228,13 @@ then runs the full gate: `radon mi . && ruff check . && ruff format . --check &&
 - **`benchmark.py`**: Benchmarks solutions (median of N runs) and emits
   `BENCHMARK.md` + `docs/benchmarks.json` (timings and status, never answers)
 - **`.github/scripts/build_site.py`**: Renders `docs/index.html` — an AoC-themed,
-  times-only page — from `docs/benchmarks.json`
+  times-only page — from `docs/benchmarks.json` and (if present) `docs/history.json`:
+  years newest first with only the latest expanded, each part's change vs. the
+  previous run, a chart of the total time per year over all runs, and the recent
+  runs. Without `history.json` (e.g. locally) it shows the current run only
+- **`.github/scripts/update_history.py`**: Appends the current
+  `docs/benchmarks.json` to `docs/history.json`; running it twice on the same run
+  adds it only once
 
 ## Linting & Formatting Workflow
 

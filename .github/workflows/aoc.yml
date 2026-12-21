@@ -5,21 +5,24 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Default for every job: read-only. Each job below asks only for what it needs.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# One run at a time. A newer run waits instead of cancelling the one in progress,
+# so the history in the release is never left half-updated.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+env:
+  # GitHub release that stores docs/history.json between runs
+  HISTORY_TAG: benchmark-history
 
 jobs:
-  run-and-deploy:
+  # Runs every solution. Read-only on purpose: this job executes all the puzzle code.
+  benchmark:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,7 +44,7 @@ jobs:
           AGE_SECRET_KEY: ${{ secrets.AGE_SECRET_KEY }}
         run: |
           echo "$AGE_SECRET_KEY" > /tmp/age-key.txt
-          find . -name "input.txt.age" | while read f; do
+          find . -name "input.txt.age" | while read -r f; do
             out="${f%.age}"
             age --decrypt --identity /tmp/age-key.txt -o "$out" "$f"
           done
@@ -54,9 +57,73 @@ jobs:
           mkdir -p docs
           python benchmark.py
 
-      - name: Build GitHub Pages site
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks
+          path: docs/benchmarks.json
+          retention-days: 7
+
+  # Appends this run to the history, builds the page and deploys it.
+  # Never runs puzzle code, so it is the only job allowed to write.
+  publish:
+    needs: benchmark
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # read + update the benchmark-history release
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Download benchmark results
+        uses: actions/download-artifact@v4
+        with:
+          name: benchmarks
+          path: docs
+
+      - name: Download run history
         run: |
-          python .github/scripts/build_site.py
+          # The release doesn't exist before the first run: start a new history.
+          # Any other error fails the job, so a hiccup can never wipe the history.
+          if ! out=$(gh release view "$HISTORY_TAG" 2>&1); then
+            if grep -q "release not found" <<< "$out"; then
+              echo "No $HISTORY_TAG release yet: starting a new history"
+              exit 0
+            fi
+            echo "$out"
+            exit 1
+          fi
+          gh release download "$HISTORY_TAG" --pattern history.json --dir docs
+
+      - name: Append this run to the history
+        run: python .github/scripts/update_history.py
+
+      - name: Build GitHub Pages site
+        run: python .github/scripts/build_site.py
+
+      - name: Save run history to the release
+        run: |
+          if gh release view "$HISTORY_TAG" > /dev/null 2>&1; then
+            gh release upload "$HISTORY_TAG" docs/history.json --clobber
+          else
+            gh release create "$HISTORY_TAG" docs/history.json \
+              --target "$GITHUB_SHA" \
+              --title "Benchmark history" \
+              --notes "Timing history of every benchmark run, updated by the AoC Solutions workflow. Shown on the GitHub Pages site. Contains timings only, never answers." \
+              --latest=false
+          fi
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

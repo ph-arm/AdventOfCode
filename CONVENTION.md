@@ -12,6 +12,7 @@ AdventOfCode/
 ├── AdventOfCode2023/  (25 days)
 ├── AdventOfCode2024/  (25 days)
 ├── AdventOfCode2025/  (12 days)
+├── AdventOfCode2026/  (12 days)
 ├── check_answers.py        # hash-based answer-verification harness
 ├── benchmark.py            # median-of-N timing + hash-verify -> BENCHMARK.md + docs/benchmarks.json
 ├── hash_answers.py         # regenerate answer_hashes.json from answers_clear.json
@@ -21,13 +22,14 @@ AdventOfCode/
 ├── BENCHMARK.md            # generated timing report (answer-free)
 ├── encrypt_inputs.sh       # age-encrypt every year's input.txt
 ├── decrypt_inputs.sh       # age-decrypt every year's input.txt.age
-├── requirements.txt        # runtime deps (numpy, Pillow, xxhash, sympy, matplotlib)
-├── requirements-dev.txt    # lint/type deps (ruff, mypy, radon)
+├── requirements.txt        # runtime deps, pinned (numpy, Pillow, xxhash, sympy, matplotlib)
+├── requirements-dev.txt    # lint/type deps, pinned (ruff, mypy, radon)
 ├── pyproject.toml
 ├── LICENSE
 ├── .github/
 │   ├── workflows/aoc.yml       # benchmark + deploy GitHub Pages
 │   ├── workflows/lint.yml      # ruff + mypy + radon quality gate
+│   ├── dependabot.yml          # weekly bump PRs for pinned pip deps + GitHub Actions
 │   ├── age-public-key.txt      # age recipient (safe to commit)
 │   └── scripts/build_site.py   # renders docs/index.html from benchmarks.json
 └── CONVENTION.md
@@ -41,6 +43,7 @@ AdventOfCode/
 - **2023**: `day_01` through `day_25`
 - **2024**: `day_01` through `day_25`
 - **2025**: `day_01` through `day_12`
+- **2026**: `day_01` through `day_12`
 
 ## Solution File Naming
 
@@ -56,6 +59,7 @@ Files that implement the actual AoC puzzle solutions and are executed by CI/CD:
 - **2023**: `part_one.py` + `part_two.py` (some days have only Part 1)
 - **2024**: `part_one.py` + `part_two.py` + `shared.py` (day 25 is Part 1 only)
 - **2025**: `part_one.py` + `part_two.py` (+ `run.py` wrapper on some days; day 12, the final day, is Part 1 only)
+- **2026**: `part_one.py` + `part_two.py` (+ `shared.py` on days whose parts share parsing/logic; day 12, the final day, is Part 1 only)
 
 These files are discovered and executed by `check_answers.py` and `benchmark.py`, which iterate the day/part keys recorded in `answer_hashes.json`.
 
@@ -162,7 +166,7 @@ Solutions are discovered and executed by `check_answers.py` (verification) and
 `benchmark.py` (timing), both driven by the keys in `answer_hashes.json`:
 
 1. Iterate the year names recorded in `answer_hashes.json`
-   (`AdventOfCode2022` .. `AdventOfCode2025`)
+   (`AdventOfCode2022` .. `AdventOfCode2026`)
 2. For each `day_NN` key, resolve the matching day directory
 3. For each `part_one` / `part_two` key, import `part_one.py` / `part_two.py`
    and call `main()` (or `solve_partN()`) — the **returned** value is the answer
@@ -203,6 +207,16 @@ Python **3.14** is used across both workflows.
 
 Runs on pushes to `main` and on pull requests. Installs `requirements-dev.txt`,
 then runs the full gate: `radon mi . && ruff check . && ruff format . --check && mypy .`.
+
+### Dependencies: pinned + Dependabot
+
+`requirements.txt` and `requirements-dev.txt` pin every package to an exact version
+(`==`), so CI runs the same tool versions as a local install and a new ruff/mypy
+release can't break the gate unexpectedly. `.github/dependabot.yml` checks weekly
+and opens PRs to bump them: one grouped PR for minor/patch pip updates, a separate
+PR per major update, and one grouped PR for the GitHub Actions used by the
+workflows. Each Dependabot PR runs `lint.yml`; run `check_answers.py` locally
+before merging a runtime bump (numpy, sympy, ...) to confirm answers still match.
 
 ### Build Scripts
 

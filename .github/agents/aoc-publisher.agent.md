@@ -1,5 +1,5 @@
 ---
-description: "Use when publishing Advent of Code solutions to GitHub: reformatting Python with ruff, encrypting puzzle inputs with age so they are never stored in plaintext, setting up GitHub Actions CI/CD to decrypt and run solutions, deploying a GitHub Pages static site showing results."
+description: "Use when publishing Advent of Code solutions to GitHub: reformatting Python with ruff, encrypting puzzle inputs with age so they are never stored in plaintext, setting up GitHub Actions CI/CD to decrypt and benchmark solutions, deploying a GitHub Pages static site that shows benchmark times (never the answers)."
 name: "AoC Publisher"
 tools: [read, edit, search, execute]
 argument-hint: "e.g. 'reformat 2022', 'encrypt all inputs', 'set up CI/CD workflow', 'scaffold GitHub Pages site'"
@@ -14,13 +14,13 @@ The workspace contains year-scoped directories at the root:
 ```
 AdventOfCode{YEAR}/
   day_{DD}/
-    first_star.py
-    second_star.py
+    part_one.py
+    part_two.py
     input.txt          ← NEVER commit this in plaintext; encrypt it
     input.txt.age      ← the encrypted form that IS committed
 ```
 
-Each solution reads its input from a path like `./day_{DD}/input.txt` (relative to the year root, executed from that directory).
+Each solution `return`s its answer from `main()` (stdout is ignored) and reads its input as `./input.txt` — it runs with the day directory as the working directory.
 
 ## Constraints
 
@@ -95,10 +95,10 @@ Stage only the `.age` files; never `git add` any `input.txt`.
 Create `.github/workflows/aoc.yml`. The workflow:
 
 1. Checks out the repo.
-2. Sets up Python.
+2. Sets up Python and installs `requirements.txt`.
 3. Installs `age` and decrypts inputs using the `AGE_SECRET_KEY` secret.
-4. Runs all solutions and captures output.
-5. Writes results to `docs/` for GitHub Pages deployment.
+4. Benchmarks all solutions (median of 5 runs) into `docs/benchmarks.json` — times only.
+5. Builds the static site from that JSON and deploys `docs/` to GitHub Pages.
 
 Template to generate/update:
 
@@ -127,29 +127,33 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.14"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
 
       - name: Install age
         run: |
-          curl -Lo age.tar.gz https://github.com/FiloSottile/age/releases/latest/download/age-v1.1.1-linux-amd64.tar.gz
-          tar -xf age.tar.gz
-          sudo mv age/age /usr/local/bin/age
+          sudo apt-get update
+          sudo apt-get install -y age
 
       - name: Decrypt puzzle inputs
         env:
           AGE_SECRET_KEY: ${{ secrets.AGE_SECRET_KEY }}
         run: |
           echo "$AGE_SECRET_KEY" > /tmp/age-key.txt
-          for f in $(find . -name "input.txt.age"); do
+          find . -name "input.txt.age" | while read f; do
             out="${f%.age}"
             age --decrypt --identity /tmp/age-key.txt -o "$out" "$f"
           done
           rm /tmp/age-key.txt
 
-      - name: Run solutions and capture output
+      - name: Benchmark solutions (median of 5 runs)
+        env:
+          BENCH_RUNS: "5"
         run: |
           mkdir -p docs
-          python .github/scripts/run_solutions.py > docs/results.json
+          python benchmark.py
 
       - name: Build GitHub Pages site
         run: |
@@ -167,44 +171,17 @@ jobs:
 
 ### 4. Helper scripts
 
-Create `.github/scripts/run_solutions.py` — discovers all `first_star.py` / `second_star.py`, runs them from the correct working directory (the year root), captures stdout, and emits JSON:
+Two scripts already live in the repo — reuse them, and do **not** recreate a
+stdout-capturing runner (publishing raw stdout would leak puzzle answers):
 
-```python
-import json
-import subprocess
-import sys
-from pathlib import Path
-
-results = {}
-root = Path(__file__).parents[2]
-
-for year_dir in sorted(root.glob("AdventOfCode*")):
-    year = year_dir.name
-    results[year] = {}
-    for day_dir in sorted(year_dir.glob("day_*")):
-        day = day_dir.name
-        results[year][day] = {}
-        for star in ("first_star.py", "second_star.py"):
-            script = day_dir / star
-            if not script.exists():
-                continue
-            proc = subprocess.run(
-                [sys.executable, str(script)],
-                capture_output=True,
-                text=True,
-                cwd=str(year_dir),
-                timeout=60,
-            )
-            results[year][day][star] = (
-                proc.stdout.strip()
-                if proc.returncode == 0
-                else f"ERROR: {proc.stderr.strip()}"
-            )
-
-print(json.dumps(results, indent=2))
-```
-
-Create `.github/scripts/build_site.py` — reads `docs/results.json` and writes `docs/index.html`, a clean static page listing years, days, and solution outputs with a simple CSS table layout.
+- **`benchmark.py`** (repo root) is the runner. It iterates the day/part keys in
+  `answer_hashes.json`, imports each `part_one.py` / `part_two.py`, times it over
+  `BENCH_RUNS` runs (the median is kept), hash-verifies the returned answer, and
+  writes `BENCHMARK.md` plus `docs/benchmarks.json`. The JSON carries timings and
+  a pass/fail status only — never the answers themselves.
+- **`.github/scripts/build_site.py`** reads `docs/benchmarks.json` and writes
+  `docs/index.html`: an AoC-themed page of per-day benchmark times with a button
+  to download the JSON. It never renders answers.
 
 ### 5. .gitignore updates
 
@@ -215,6 +192,10 @@ Ensure the repo root `.gitignore` contains:
 **/input.txt
 # age private key — NEVER commit
 age-key.txt
+# plaintext answers — only the hashes in answer_hashes.json are committed
+answers_clear.json
+# GitHub Pages build output (regenerated by CI from benchmarks.json)
+docs/
 ```
 
 ## Approach

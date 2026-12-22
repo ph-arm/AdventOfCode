@@ -23,6 +23,8 @@ jobs:
   # Runs every solution. Read-only on purpose: this job executes all the puzzle code.
   benchmark:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
     steps:
       - uses: actions/checkout@v7
 

@@ -1,0 +1,81 @@
+{
+  "generated_utc": "2026-12-15T08:00:00Z",
+  "runs_per_part": 5,
+  "python": "3.14.0",
+  "platform": "sample",
+  "totals": {
+    "parts": 8,
+    "verified": 6,
+    "median_sum_sec": 7.766
+  },
+  "years": {
+    "AdventOfCode2025": {
+      "day_01": {
+        "part_one": {
+          "median_ms": 0.42,
+          "min_ms": 0.399,
+          "max_ms": 0.462,
+          "runs": 5,
+          "status": "ok"
+        },
+        "part_two": {
+          "median_ms": 12.5,
+          "min_ms": 11.875,
+          "max_ms": 13.75,
+          "runs": 5,
+          "status": "ok"
+        }
+      },
+      "day_02": {
+        "part_one": {
+          "median_ms": 1500.0,
+          "min_ms": 1425.0,
+          "max_ms": 1650.0,
+          "runs": 5,
+          "status": "ok"
+        },
+        "part_two": {
+          "median_ms": 30000.0,
+          "min_ms": 28500.0,
+          "max_ms": 33000.0,
+          "runs": 5,
+          "status": "timeout"
+        }
+      }
+    },
+    "AdventOfCode2026": {
+      "day_01": {
+        "part_one": {
+          "median_ms": 3.2,
+          "min_ms": 3.04,
+          "max_ms": 3.52,
+          "runs": 5,
+          "status": "ok"
+        },
+        "part_two": {
+          "median_ms": 250.0,
+          "min_ms": 237.5,
+          "max_ms": 275.0,
+          "runs": 5,
+          "status": "ok"
+        }
+      },
+      "day_02": {
+        "part_one": {
+          "median_ms": 6000.0,
+          "min_ms": 5700.0,
+          "max_ms": 6600.0,
+          "runs": 5,
+          "status": "ok"
+        },
+        "part_two": {
+          "median_ms": 8.0,
+          "min_ms": 7.6,
+          "max_ms": 8.8,
+          "runs": 5,
+          "status": "fail"
+        }
+      }
+    }
+  }
+}

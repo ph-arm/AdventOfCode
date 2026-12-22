@@ -87,6 +87,9 @@ jobs:
         with:
           python-version: "3.14"
 
+      - name: Install site dependencies
+        run: pip install -r requirements-site.txt
+
       - name: Download benchmark results
         uses: actions/download-artifact@v4
         with:

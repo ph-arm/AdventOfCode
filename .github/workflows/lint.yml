@@ -21,10 +21,12 @@ jobs:
         with:
           python-version: "3.14"
           cache: "pip"
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-site.txt
 
-      - name: Install lint dependencies
-        run: pip install -r requirements-dev.txt
+      - name: Install lint and site dependencies
+        run: pip install -r requirements-dev.txt -r requirements-site.txt
 
       - name: CI check
         run: |
@@ -32,3 +34,8 @@ jobs:
           ruff check .
           ruff format . --check
           mypy .
+
+      # Build the Pages site from the made-up sample data, so template and builder
+      # errors are caught on pull requests (aoc.yml only runs on main).
+      - name: Build site from sample data
+        run: python .github/scripts/build_site.py --data .github/site/sample --out "$RUNNER_TEMP/site"

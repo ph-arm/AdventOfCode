@@ -1,0 +1,175 @@
+/* Advent of Code benchmarks page (rendered by .github/scripts/build_site.py).
+   Matches the Hydeout theme of https://p-a.dev: blue gradient sidebar with the
+   Abril Fatface title, white content, #268bd2 links, light zebra tables. */
+
+/* ---------- base (Poole / Hydeout) ---------- */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Oxygen",
+    "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", "Helvetica Neue", Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+@media (min-width: 49rem) { html { font-size: 1.25rem; } }
+
+:root {
+  --blue: #268bd2;
+  --blue-light: #3498db;
+  --heading: #313131;
+  --text: #515151;
+  --muted: #999;
+  --line: #e5e5e5;
+  --zebra: #f9f9f9;
+  --faster: #2e9e5b;
+  --warn: #f60;
+  --slower: #c30;
+  --sidebar-text: rgb(236, 236, 236);
+}
+
+a { color: var(--blue); text-decoration: none; }
+a:hover, a:focus { text-decoration: underline; }
+h1, h2, h3 { color: var(--heading); font-weight: 600; line-height: 1.25;
+             margin-bottom: .5rem; text-rendering: optimizeLegibility; }
+h2 { font-size: 1.5rem; margin-top: 0; }
+p { margin: 0 0 1rem; }
+
+/* ---------- layout: sidebar + content ---------- */
+body {
+  background-attachment: fixed;
+  background-color: #286dbb;
+  background-image: linear-gradient(to bottom, rgb(20.1%, 49.6%, 82.9%), rgb(13.2%, 36%, 61.8%));
+  color: rgba(236, 236, 236, .75);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+#sidebar { flex: 0 0 auto; padding: 2rem; text-align: center; }
+#sidebar .site-title {
+  font-family: "Abril Fatface", serif;
+  font-size: 2.6rem;
+  font-weight: normal;
+  line-height: 1.1;
+  color: var(--sidebar-text);
+  margin: 0 0 .75rem;
+}
+#sidebar .site-title a { color: inherit; font-family: inherit; text-transform: none;
+                         display: inline; padding: 0; }
+#sidebar .site-title a::after { content: none; }
+#sidebar .lead { font-size: 1.15rem; font-weight: 300; }
+#sidebar nav { display: flex; flex-flow: column nowrap; margin-bottom: 1.5rem; }
+#sidebar a {
+  color: var(--sidebar-text);
+  position: relative;
+  display: block;
+  padding: 4px 0;
+  font-family: Lato, sans-serif;
+  text-decoration: none;
+  text-transform: uppercase;
+  transition: .5s;
+}
+/* underline that slides in on hover, as on p-a.dev */
+#sidebar a::after {
+  position: absolute;
+  content: "";
+  top: 85%;
+  left: 0;
+  width: 65%;
+  height: 3px;
+  background: var(--blue-light);
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform .9s;
+}
+#sidebar a:hover::after, #sidebar a:focus::after { transform: scaleX(1); transform-origin: left; }
+#sidebar .small { font-size: .85rem; }
+
+.container { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.content { background: #fff; color: var(--text); padding: 2rem; flex-grow: 1; }
+
+@media (min-width: 49rem) {
+  body { flex-direction: row; }
+  #sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: 18rem;
+             text-align: left; overflow-y: auto; }
+  #sidebar .site-title { font-size: 3.25rem; }
+  .container { margin-left: 18rem; background: #fff; min-height: 100vh; }
+  .content { padding: 4rem 4rem 2rem; max-width: 64rem; }
+}
+
+/* ---------- page header ---------- */
+.page-title { font-size: 2rem; margin: 0 0 .25rem; }
+.post-meta { color: var(--muted); margin-bottom: 2rem; }
+.post-meta .sep { margin: 0 .35rem; }
+.note { color: var(--muted); font-size: .85rem; }
+
+section.panel { margin: 0 0 3rem; padding-bottom: 2rem; border-bottom: 1px solid var(--line); }
+section.panel:last-of-type { border-bottom: 0; }
+
+/* ---------- tables ---------- */
+table { border: 1px solid var(--line); border-collapse: collapse; font-size: 85%;
+        margin-bottom: 1rem; width: 100%; }
+td, th { border: 1px solid var(--line); padding: .25rem .5rem; white-space: nowrap; }
+/* tables scroll sideways on small screens instead of widening the page */
+.table-wrap { overflow-x: auto; margin-bottom: 1rem; }
+.table-wrap table { margin-bottom: 0; }
+th { text-align: left; color: var(--heading); font-weight: 600; }
+tbody tr:nth-child(odd) td { background-color: var(--zebra); }
+td.day { white-space: nowrap; }
+td.time { font-family: Menlo, Monaco, "Courier New", monospace; color: var(--heading);
+          text-align: right; white-space: nowrap; }
+td.range { font-family: Menlo, Monaco, "Courier New", monospace; color: var(--muted);
+           font-size: .9em; white-space: nowrap; }
+td.mono { font-family: Menlo, Monaco, "Courier New", monospace; }
+td.status { text-align: center; color: var(--blue); }
+tr.s-fail td.status, tr.s-timeout td.status { color: var(--slower); font-weight: 600; }
+
+/* relative time bars */
+.barcell { width: 100%; min-width: 5rem; }
+.bar { display: block; height: 8px; border-radius: 4px; background: var(--blue); min-width: 4px; }
+.bar.warn { background: var(--warn); }
+.bar.slow { background: var(--slower); }
+
+/* change vs previous run */
+.trend { font-family: Menlo, Monaco, "Courier New", monospace; font-size: .9em; white-space: nowrap; }
+.trend.faster { color: var(--faster); }
+.trend.slower { color: var(--slower); }
+.trend.flat { color: var(--muted); }
+
+/* ---------- collapsible years ---------- */
+details.year { margin: 0 0 .75rem; border: 1px solid var(--line); border-radius: 5px; }
+details.year > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: .6rem .9rem;
+}
+details.year > summary::-webkit-details-marker { display: none; }
+details.year > summary::before { content: "\25B8"; color: var(--blue); }
+details.year[open] > summary::before { content: "\25BE"; }
+details.year[open] > summary { border-bottom: 1px solid var(--line); }
+details.year > summary:hover { background: var(--zebra); }
+.ytitle { color: var(--heading); font-weight: 600; font-size: 1.25rem; margin-right: auto; }
+.ymeta { color: var(--muted); font-size: .85rem; }
+details.year .table-wrap { margin: 0; }
+details.year table { border: 0; margin: 0; }
+details.year td:first-child, details.year th:first-child { border-left: 0; }
+details.year td:last-child, details.year th:last-child { border-right: 0; }
+details.year tbody tr:last-child td { border-bottom: 0; }
+
+/* ---------- chart ---------- */
+.chart { width: 100%; height: auto; display: block; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis { fill: var(--muted); font-size: 13px; font-family: Menlo, Monaco, "Courier New", monospace; }
+.legend { display: flex; flex-wrap: wrap; gap: .9rem; margin-top: .4rem; font-size: .85rem; }
+.swatch { display: inline-block; width: .8rem; height: .8rem; border-radius: 3px;
+          margin-right: .35rem; vertical-align: -1px; }
+
+/* ---------- slowest list ---------- */
+.slow-list { list-style: none; padding: 0; margin: 0; }
+.slow-list li { padding: .3rem 0; border-top: 1px solid var(--line); }
+.slow-list li:first-child { border-top: 0; }
+.slow-list strong { font-family: Menlo, Monaco, "Courier New", monospace; color: var(--heading); }
+
+footer { color: var(--muted); font-size: .8rem; margin-top: 1rem; }

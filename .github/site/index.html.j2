@@ -1,0 +1,162 @@
+{#- Advent of Code benchmarks page. Rendered by .github/scripts/build_site.py.
+    Every value comes from build_context(); missing values fail the build
+    (StrictUndefined). Autoescaping is on, so data is always escaped. -#}
+{%- macro trend(t, tag="td") -%}
+{%- if t.kind == "none" -%}
+<{{ tag }} class="trend flat" title="no previous run">–</{{ tag }}>
+{%- elif t.kind == "flat" -%}
+<{{ tag }} class="trend flat" title="{{ t.title }}">≈</{{ tag }}>
+{%- else -%}
+<{{ tag }} class="trend {{ t.kind }}" title="{{ t.title }}">{{ "▼" if t.kind == "faster" else "▲" }} {{ "%.0f" | format(t.pct) }}%</{{ tag }}>
+{%- endif -%}
+{%- endmacro -%}
+{%- set marks = {"ok": "✓", "fail": "✗", "timeout": "⌛", "skip": "–"} -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Advent of Code · Benchmarks</title>
+{#- Abril Fatface from p-a.dev (served with CORS *); falls back to serif if unreachable #}
+<link rel="stylesheet" href="https://p-a.dev/assets/css/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="index">
+<div id="sidebar">
+  <header>
+    <h1 class="site-title"><a href="#top">Advent of Code</a></h1>
+    <p class="lead">Benchmarks of my solutions, measured by GitHub Actions</p>
+  </header>
+  <nav>
+    {%- if chart %}
+    <a href="#chart">History</a>
+    {%- endif %}
+    <a href="#solutions">Solutions</a>
+    {%- if recent_runs %}
+    <a href="#runs">Recent runs</a>
+    {%- endif %}
+    <a href="#slowest">Slowest</a>
+  </nav>
+  <nav>
+    <a class="small" href="benchmarks.json">⇩ benchmarks.json</a>
+    {%- if runs_count %}
+    <a class="small" href="history.json">⇩ history.json</a>
+    {%- endif %}
+    <a class="small" href="https://p-a.dev/">← PARM blog</a>
+  </nav>
+</div>
+
+<main class="container">
+<div class="content" id="top">
+  <h1 class="page-title">Benchmarks</h1>
+  <div class="post-meta">
+    {%- for chip in chips %}
+    {% if not loop.first %}<span class="sep">•</span>{% endif %}<span>{{ chip }}</span>
+    {%- endfor %}
+  </div>
+  <p>Median solution times. Puzzle inputs are encrypted; answers are verified by
+  hash and never shown.</p>
+
+  {%- if chart %}
+  <section class="panel" id="chart">
+    <h2>Total time per year</h2>
+    <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" class="chart" role="img"
+         aria-label="Total time per year over {{ runs_count }} runs">
+      {%- for line in chart.grid %}
+      <line x1="{{ chart.left }}" x2="{{ chart.right }}" y1="{{ line.y }}" y2="{{ line.y }}" class="grid"/>
+      <text x="{{ chart.left - 6 }}" y="{{ line.y + 4 }}" class="axis" text-anchor="end">{{ line.label }}</text>
+      {%- endfor %}
+      {%- for label in chart.x_labels %}
+      <text x="{{ label.x }}" y="{{ chart.height - 8 }}" class="axis" text-anchor="{{ label.anchor }}">{{ label.text }}</text>
+      {%- endfor %}
+      {%- for s in chart.series %}
+      {%- if s.points | length > 1 %}
+      <polyline points="{% for p in s.points %}{{ p.x }},{{ p.y }} {% endfor %}" fill="none" stroke="{{ s.color }}" stroke-width="1.6"/>
+      {%- endif %}
+      {%- for p in s.points %}
+      <circle cx="{{ p.x }}" cy="{{ p.y }}" r="2.6" fill="{{ s.color }}"><title>{{ s.label }} · {{ p.date }} · {{ p.ms | ms }}</title></circle>
+      {%- endfor %}
+      {%- endfor %}
+    </svg>
+    <div class="legend">
+      {%- for s in chart.series %}
+      <span class="key"><span class="swatch" style="background:{{ s.color }}"></span>{{ s.label }}</span>
+      {%- endfor %}
+    </div>
+  </section>
+  {%- endif %}
+
+  <section class="panel" id="solutions">
+    <h2>Solutions</h2>
+    {%- if has_previous %}
+    <p class="note">"vs prev" compares with the previous run; changes under
+    {{ trend_min_pct }}% or {{ trend_min_ms }} ms are shown as ≈ (runner noise).</p>
+    {%- else %}
+    <p class="note">No previous run recorded yet: trends appear from the next run.</p>
+    {%- endif %}
+    {%- for year in years %}
+    <details class="year"{% if loop.first %} open{% endif %}>
+      <summary>
+        <span class="ytitle">{{ year.label }}</span>
+        <span class="ymeta">{{ year.ok }}/{{ year.count }} ✓ · {{ year.total_ms | ms }} total {{ trend(year.trend, "span") }}</span>
+      </summary>
+      <div class="table-wrap"><table>
+        <thead><tr>
+          <th>Day</th><th>Part</th><th>Median</th><th>vs prev</th><th>Range</th>
+          <th class="barhead">Relative</th><th>OK</th>
+        </tr></thead>
+        <tbody>
+        {%- for row in year.rows %}
+          <tr class="s-{{ row.status }}">
+            <td class="day">Day {{ row.day }}</td>
+            <td>Part {{ row.part }}</td>
+            <td class="time">{{ row.median_ms | ms }}</td>
+            {{ trend(row.trend) }}
+            <td class="range">{{ row.min_ms | ms }} – {{ row.max_ms | ms }}</td>
+            <td class="barcell"><span class="{{ row.bar_class }}" style="width:{{ row.bar_pct }}%"></span></td>
+            <td class="status">{{ marks.get(row.status, "") }}</td>
+          </tr>
+        {%- endfor %}
+        </tbody>
+      </table></div>
+    </details>
+    {%- endfor %}
+  </section>
+
+  {%- if recent_runs %}
+  <section class="panel" id="runs">
+    <h2>Recent runs ({{ runs_count }} recorded)</h2>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th>Date (UTC)</th><th>Commit</th><th>Verified</th><th>Total</th><th>vs prev</th><th>Run</th>
+      </tr></thead>
+      <tbody>
+      {%- for r in recent_runs %}
+        <tr>
+          <td class="day">{{ r.date }}</td>
+          <td class="mono">{% if r.commit_url %}<a href="{{ r.commit_url }}">{{ r.sha }}</a>{% else %}{{ r.sha }}{% endif %}</td>
+          <td>{{ r.verified }}/{{ r.parts }}</td>
+          <td class="time">{{ r.total_ms | ms }}</td>
+          {{ trend(r.trend) }}
+          <td>{% if r.run_url %}<a href="{{ r.run_url }}">log</a>{% endif %}</td>
+        </tr>
+      {%- endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {%- endif %}
+
+  <section class="panel" id="slowest">
+    <h2>Slowest solutions</h2>
+    <ul class="slow-list">
+      {%- for s in slowest %}
+      <li><strong>{{ s.ms | ms }}</strong> — {{ s.label }}</li>
+      {%- endfor %}
+    </ul>
+  </section>
+
+  <footer>Generated {{ generated }} · median of {{ runs_per_part }} runs/part · Python {{ python }}</footer>
+</div>
+</main>
+</body>
+</html>

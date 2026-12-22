@@ -1,0 +1,121 @@
+{
+ "runs": [
+  {
+   "generated_utc": "2026-12-01T08:00:00Z",
+   "commit": "0000000sample",
+   "commit_url": "",
+   "run_url": "",
+   "python": "3.14.0",
+   "runs_per_part": 5,
+   "totals": {
+    "parts": 8,
+    "verified": 6,
+    "median_sum_sec": 8.301
+   },
+   "year_totals_sec": {
+    "AdventOfCode2025": 2.118,
+    "AdventOfCode2026": 6.183
+   },
+   "parts_ms": {
+    "AdventOfCode2025": {
+     "day_01": {
+      "part_one": 0.588,
+      "part_two": 17.5
+     },
+     "day_02": {
+      "part_one": 2100.0,
+      "part_two": 30000.0
+     }
+    },
+    "AdventOfCode2026": {
+     "day_01": {
+      "part_one": 4.4799999999999995,
+      "part_two": 178.57142857142858
+     },
+     "day_02": {
+      "part_one": 6000.0,
+      "part_two": 8.0
+     }
+    }
+   }
+  },
+  {
+   "generated_utc": "2026-12-08T08:00:00Z",
+   "commit": "1000000sample",
+   "commit_url": "",
+   "run_url": "",
+   "python": "3.14.0",
+   "runs_per_part": 5,
+   "totals": {
+    "parts": 8,
+    "verified": 6,
+    "median_sum_sec": 8.028
+   },
+   "year_totals_sec": {
+    "AdventOfCode2025": 1.816,
+    "AdventOfCode2026": 6.212
+   },
+   "parts_ms": {
+    "AdventOfCode2025": {
+     "day_01": {
+      "part_one": 0.504,
+      "part_two": 15.0
+     },
+     "day_02": {
+      "part_one": 1800.0,
+      "part_two": 30000.0
+     }
+    },
+    "AdventOfCode2026": {
+     "day_01": {
+      "part_one": 3.84,
+      "part_two": 208.33333333333334
+     },
+     "day_02": {
+      "part_one": 6000.0,
+      "part_two": 8.0
+     }
+    }
+   }
+  },
+  {
+   "generated_utc": "2026-12-15T08:00:00Z",
+   "commit": "2000000sample",
+   "commit_url": "",
+   "run_url": "",
+   "python": "3.14.0",
+   "runs_per_part": 5,
+   "totals": {
+    "parts": 8,
+    "verified": 6,
+    "median_sum_sec": 7.766
+   },
+   "year_totals_sec": {
+    "AdventOfCode2025": 1.513,
+    "AdventOfCode2026": 6.253
+   },
+   "parts_ms": {
+    "AdventOfCode2025": {
+     "day_01": {
+      "part_one": 0.42,
+      "part_two": 12.5
+     },
+     "day_02": {
+      "part_one": 1500.0,
+      "part_two": 30000.0
+     }
+    },
+    "AdventOfCode2026": {
+     "day_01": {
+      "part_one": 3.2,
+      "part_two": 250.0
+     },
+     "day_02": {
+      "part_one": 6000.0,
+      "part_two": 8.0
+     }
+    }
+   }
+  }
+ ]
+}

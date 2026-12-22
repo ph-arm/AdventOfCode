@@ -1,0 +1,6 @@
+# Advent of Code - GitHub Pages site build dependencies
+# Install with: pip install -r requirements-site.txt
+# Versions are pinned; Dependabot (.github/dependabot.yml) opens PRs to bump them.
+
+# HTML templating for .github/scripts/build_site.py (.github/site/index.html.j2)
+Jinja2==3.1.6

@@ -1,23 +1,39 @@
-"""Build a static GitHub Pages site from docs/benchmarks.json.
+"""Build the GitHub Pages site from benchmarks.json and history.json.
 
-Renders median solution times per day and part. Puzzle answers are never read
-or shown here; only timings and a verification badge. benchmarks.json sits next
-to index.html so it stays directly downloadable from the site.
+Python only prepares the data; all markup lives in .github/site/index.html.j2 and
+all styling in .github/site/style.css. The page shows, newest year first (only the
+latest year expanded):
+  - median solution time per day and part, with the change vs. the previous run
+  - a chart of the total time per year over all recorded runs
+  - a table of the most recent runs
+Puzzle answers are never read or shown; only timings and a verification badge.
+history.json is optional: without it (e.g. a local run) the page shows this run only.
+
+Usage:
+  python .github/scripts/build_site.py                      # docs/ -> docs/
+  python .github/scripts/build_site.py --data DIR --out DIR # e.g. the CI sample
 """
 
+import argparse
 import json
 import math
+import shutil
 from pathlib import Path
 
-DOCS = Path(__file__).parents[2] / "docs"
-BENCH_FILE = DOCS / "benchmarks.json"
+from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
-data: dict = json.loads(BENCH_FILE.read_text())
-years: dict = data.get("years", {})
-totals: dict = data.get("totals", {})
+ROOT = Path(__file__).parents[2]
+SITE = ROOT / ".github" / "site"  # index.html.j2 + style.css
 
-STAR = "&#11088;"
-MARKS = {"ok": "&#10003;", "fail": "&#10007;", "timeout": "&#8987;", "skip": "&#8211;"}
+# one colour per year in the history chart, newest year first (Solarized, like p-a.dev)
+YEAR_COLORS = ["#268bd2", "#2aa198", "#f60", "#6c71c4", "#d33682", "#b58900", "#859900"]
+# timing noise on CI runners: smaller changes are shown as "about the same"
+TREND_MIN_PCT = 10
+TREND_MIN_MS = 1
+RECENT_RUNS = 15
+# chart geometry (SVG user units)
+CHART_W, CHART_H = 880, 260
+CHART_LEFT, CHART_RIGHT, CHART_TOP, CHART_BOTTOM = 64, 16, 12, 30
 
 
 def fmt_ms(ms: float) -> str:
@@ -32,153 +48,278 @@ def day_num(day_key: str) -> str:
     return day_key.removeprefix("day_").lstrip("0") or "0"
 
 
-# Flatten once for global bar scaling and the "slowest" list.
-flat: list[tuple[str, str, str, dict]] = []
-for year_name, day_map in years.items():
-    for day_key, part_map in day_map.items():
-        for part_key, info in part_map.items():
-            flat.append((year_name, day_key, part_key, info))
-
-max_ms = max((info["median_ms"] for *_, info in flat), default=1.0)
-log_max = math.log10(max_ms + 1) or 1.0
+def year_label(year_name: str) -> str:
+    return year_name.replace("AdventOfCode", "")
 
 
-def bar_pct(ms: float) -> float:
-    # Log scale so sub-millisecond and multi-second bars are both visible.
-    return max(2.0, math.log10(ms + 1) / log_max * 100)
+def trend(cur_ms: float, prev_ms: float | None) -> dict:
+    """Change vs. the previous run, rendered by the template's trend() macro."""
+    if prev_ms is None:
+        return {"kind": "none"}
+    diff = cur_ms - prev_ms
+    pct = diff / prev_ms * 100 if prev_ms > 0 else 0.0
+    title = f"previous run: {fmt_ms(prev_ms)}"
+    if abs(diff) < TREND_MIN_MS or abs(pct) < TREND_MIN_PCT:
+        return {"kind": "flat", "title": title}
+    return {"kind": "faster" if diff < 0 else "slower", "pct": abs(pct), "title": title}
 
 
-def bar_class(ms: float) -> str:
-    if ms >= 5000:
-        return "bar slow"
-    if ms >= 1000:
-        return "bar warn"
-    return "bar"
+def previous_run(runs: list[dict], current_utc: str) -> dict | None:
+    """Latest recorded run other than the current one."""
+    older = [r for r in runs if r.get("generated_utc") != current_utc]
+    return older[-1] if older else None
 
 
-sections: list[str] = []
-for year_name in sorted(years):
-    label = year_name.replace("AdventOfCode", "")
-    rows: list[str] = []
-    for day_key in sorted(years[year_name]):
-        for part_key in sorted(years[year_name][day_key]):
-            info = years[year_name][day_key][part_key]
-            ms = info["median_ms"]
-            status = info.get("status", "ok")
-            mark = MARKS.get(status, "")
-            part_label = part_key.replace("part_", "Part ")
-            rng = f"{fmt_ms(info['min_ms'])} &ndash; {fmt_ms(info['max_ms'])}"
-            rows.append(
-                f'<tr class="s-{status}">'
-                f'<td class="day">Day {day_num(day_key)}</td>'
-                f"<td>{part_label}</td>"
-                f'<td class="time">{fmt_ms(ms)}</td>'
-                f'<td class="range">{rng}</td>'
-                f'<td class="barcell"><span class="{bar_class(ms)}" '
-                f'style="width:{bar_pct(ms):.1f}%"></span></td>'
-                f'<td class="status">{mark}</td>'
-                "</tr>"
-            )
-    sections.append(
-        f'<section class="year"><h2>{STAR} {label}</h2>'
-        "<table><thead><tr>"
-        "<th>Day</th><th>Part</th><th>Median</th><th>Range</th>"
-        '<th class="barhead">Relative</th><th>OK</th>'
-        f"</tr></thead><tbody>{''.join(rows)}</tbody></table></section>"
+def year_blocks(years: dict, prev: dict | None) -> list[dict]:
+    """One block per year, newest first, with a row per part."""
+    max_ms = max(
+        (
+            i["median_ms"]
+            for d in years.values()
+            for p in d.values()
+            for i in p.values()
+        ),
+        default=1.0,
+    )
+    log_max = math.log10(max_ms + 1) or 1.0
+    prev_parts = prev.get("parts_ms", {}) if prev else {}
+    prev_totals = prev.get("year_totals_sec", {}) if prev else {}
+
+    blocks: list[dict] = []
+    for year_name in sorted(years, reverse=True):
+        rows: list[dict] = []
+        for day_key in sorted(years[year_name]):
+            for part_key in sorted(years[year_name][day_key]):
+                info = years[year_name][day_key][part_key]
+                ms = info["median_ms"]
+                prev_ms = prev_parts.get(year_name, {}).get(day_key, {}).get(part_key)
+                rows.append(
+                    {
+                        "day": day_num(day_key),
+                        "part": part_key.removeprefix("part_"),
+                        "median_ms": ms,
+                        "min_ms": info["min_ms"],
+                        "max_ms": info["max_ms"],
+                        "status": info.get("status", "ok"),
+                        "trend": trend(ms, prev_ms),
+                        # log scale so sub-millisecond and multi-second bars both show
+                        "bar_pct": round(
+                            max(2.0, math.log10(ms + 1) / log_max * 100), 1
+                        ),
+                        "bar_class": "bar slow"
+                        if ms >= 5000
+                        else "bar warn"
+                        if ms >= 1000
+                        else "bar",
+                    }
+                )
+        ok_rows = [r for r in rows if r["status"] == "ok"]
+        total_ms = sum(r["median_ms"] for r in ok_rows)
+        prev_total = prev_totals.get(year_name)
+        blocks.append(
+            {
+                "label": year_label(year_name),
+                "ok": len(ok_rows),
+                "count": len(rows),
+                "total_ms": total_ms,
+                "trend": trend(total_ms, prev_total * 1000 if prev_total else None),
+                "rows": rows,
+            }
+        )
+    return blocks
+
+
+def chart_data(runs: list[dict]) -> dict | None:
+    """Coordinates for the SVG chart: total time per year (log scale) per run."""
+    values = [v for r in runs for v in r.get("year_totals_sec", {}).values() if v > 0]
+    if not values:
+        return None
+    lo = 10 ** math.floor(math.log10(min(values)))
+    hi = 10 ** math.ceil(math.log10(max(values)))
+    if hi <= lo:
+        hi = lo * 10
+    plot_w = CHART_W - CHART_LEFT - CHART_RIGHT
+    plot_h = CHART_H - CHART_TOP - CHART_BOTTOM
+
+    def x(i: int) -> float:
+        if len(runs) == 1:
+            return round(CHART_LEFT + plot_w / 2, 1)
+        return round(CHART_LEFT + i * plot_w / (len(runs) - 1), 1)
+
+    def y(sec: float) -> float:
+        frac = (math.log10(sec) - math.log10(lo)) / (math.log10(hi) - math.log10(lo))
+        return round(CHART_TOP + (1 - frac) * plot_h, 1)
+
+    # horizontal gridlines at every power of ten
+    grid = []
+    exp = round(math.log10(lo))
+    while 10**exp <= hi * 1.0001:
+        sec = 10.0**exp
+        label = f"{sec:g} s" if sec >= 1 else f"{sec * 1000:g} ms"
+        grid.append({"y": y(sec), "label": label})
+        exp += 1
+
+    # date labels under the first and last run
+    x_labels = [{"x": x(0), "anchor": "start", "text": runs[0]["generated_utc"][:10]}]
+    if len(runs) > 1:
+        x_labels.append(
+            {
+                "x": x(len(runs) - 1),
+                "anchor": "end",
+                "text": runs[-1]["generated_utc"][:10],
+            }
+        )
+
+    year_names = sorted(
+        {y for r in runs for y in r.get("year_totals_sec", {})}, reverse=True
+    )
+    series = []
+    for k, year_name in enumerate(year_names):
+        points = [
+            {
+                "x": x(i),
+                "y": y(r["year_totals_sec"][year_name]),
+                "date": r["generated_utc"],
+                "ms": r["year_totals_sec"][year_name] * 1000,
+            }
+            for i, r in enumerate(runs)
+            if r.get("year_totals_sec", {}).get(year_name, 0) > 0
+        ]
+        series.append(
+            {
+                "label": year_label(year_name),
+                "color": YEAR_COLORS[k % len(YEAR_COLORS)],
+                "points": points,
+            }
+        )
+    return {
+        "width": CHART_W,
+        "height": CHART_H,
+        "left": CHART_LEFT,
+        "right": CHART_W - CHART_RIGHT,
+        "grid": grid,
+        "x_labels": x_labels,
+        "series": series,
+    }
+
+
+def recent_runs(runs: list[dict]) -> list[dict]:
+    """The last RECENT_RUNS runs, newest first."""
+    table = []
+    start = max(0, len(runs) - RECENT_RUNS)
+    for index in range(len(runs) - 1, start - 1, -1):
+        r = runs[index]
+        prev = runs[index - 1] if index > 0 else None
+        # sum of the per-year totals, so the table agrees with the chart
+        total_ms = sum(r.get("year_totals_sec", {}).values()) * 1000
+        prev_ms = sum(prev.get("year_totals_sec", {}).values()) * 1000 if prev else None
+        totals = r.get("totals", {})
+        table.append(
+            {
+                "date": r.get("generated_utc", "").replace("T", " ").removesuffix("Z"),
+                "sha": r.get("commit", "")[:7],
+                "commit_url": r.get("commit_url", ""),
+                "run_url": r.get("run_url", ""),
+                "verified": totals.get("verified", 0),
+                "parts": totals.get("parts", 0),
+                "total_ms": total_ms,
+                "trend": trend(total_ms, prev_ms),
+            }
+        )
+    return table
+
+
+def build_context(data: dict, runs: list[dict]) -> dict:
+    years: dict = data.get("years", {})
+    totals: dict = data.get("totals", {})
+    prev = previous_run(runs, data.get("generated_utc", ""))
+    flat = [
+        (year_name, day_key, part_key, info)
+        for year_name, day_map in years.items()
+        for day_key, part_map in day_map.items()
+        for part_key, info in part_map.items()
+    ]
+    slowest = sorted(flat, key=lambda t: t[3]["median_ms"], reverse=True)[:5]
+    return {
+        "chips": [
+            f"{totals.get('parts', 0)} parts",
+            f"{totals.get('verified', 0)} verified",
+            f"median of {data.get('runs_per_part', '')} runs",
+            f"~{totals.get('median_sum_sec', 0):.1f}s total",
+            f"Python {data.get('python', '')}",
+            f"{len(runs)} runs recorded" if runs else "no history yet",
+        ],
+        "runs_count": len(runs),
+        "chart": chart_data(runs),
+        "has_previous": prev is not None,
+        "trend_min_pct": TREND_MIN_PCT,
+        "trend_min_ms": TREND_MIN_MS,
+        "years": year_blocks(years, prev),
+        "recent_runs": recent_runs(runs),
+        "slowest": [
+            {
+                "ms": info["median_ms"],
+                "label": f"{year_label(y)} Day {day_num(d)} {p.replace('part_', 'Part ')}",
+            }
+            for y, d, p, info in slowest
+        ],
+        "generated": data.get("generated_utc", ""),
+        "runs_per_part": data.get("runs_per_part", ""),
+        "python": data.get("python", ""),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument(
+        "--data",
+        type=Path,
+        default=ROOT / "docs",
+        help="folder with benchmarks.json (+ optional history.json)",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=ROOT / "docs",
+        help="folder to write index.html and style.css to",
+    )
+    args = parser.parse_args()
+
+    data = json.loads((args.data / "benchmarks.json").read_text())
+    history_file = args.data / "history.json"
+    runs = (
+        json.loads(history_file.read_text()).get("runs", [])
+        if history_file.exists()
+        else []
     )
 
-slowest = sorted(flat, key=lambda t: t[3]["median_ms"], reverse=True)[:5]
-slow_items = "".join(
-    f"<li><strong>{fmt_ms(info['median_ms'])}</strong> &mdash; "
-    f"{year_name.replace('AdventOfCode', '')} Day {day_num(day_key)} "
-    f"{part_key.replace('part_', 'Part ')}</li>"
-    for year_name, day_key, part_key, info in slowest
-)
+    env = Environment(
+        loader=FileSystemLoader(SITE),
+        autoescape=select_autoescape(["html", "j2"]),
+        undefined=StrictUndefined,  # a typo in the template fails the build
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+    env.filters["ms"] = fmt_ms
+    context = build_context(data, runs)
 
-generated = data.get("generated_utc", "")
-runs = data.get("runs_per_part", "")
-python_ver = data.get("python", "")
-chips = [
-    f"{totals.get('parts', 0)} parts",
-    f"{totals.get('verified', 0)} verified",
-    f"median of {runs} runs",
-    f"~{totals.get('median_sum_sec', 0):.1f}s total",
-    f"Python {python_ver}",
-]
-meta_chips = "".join(f'<span class="chip">{c}</span>' for c in chips)
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "index.html").write_text(
+        env.get_template("index.html.j2").render(context)
+    )
+    shutil.copy(SITE / "style.css", args.out / "style.css")
+    # keep the JSON downloads next to the page when building elsewhere (e.g. CI sample)
+    if args.out.resolve() != args.data.resolve():
+        for name in ("benchmarks.json", "history.json"):
+            if (args.data / name).exists():
+                shutil.copy(args.data / name, args.out / name)
 
-html = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Advent of Code &mdash; Benchmarks</title>
-<style>
-  :root {{ --bg:#0f0f23; --panel:#10101a; --line:#23233a; --txt:#cfd2dc;
-           --accent:#ffff66; --green:#44dd77; --warn:#e3b341; --slow:#e5534b; }}
-  * {{ box-sizing:border-box; }}
-  body {{ font-family:"Segoe UI",system-ui,sans-serif; background:var(--bg);
-          color:var(--txt); margin:0; padding:2rem 1.25rem 4rem; }}
-  .wrap {{ max-width:920px; margin:0 auto; }}
-  h1 {{ color:var(--accent); margin:0 0 .25rem; font-size:1.9rem; }}
-  p.subtitle {{ color:#9aa0b4; margin:.2rem 0 1.25rem; max-width:40rem; }}
-  .chips {{ display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:1rem; }}
-  .chip {{ background:var(--panel); border:1px solid var(--line); color:#b9c0d4;
-           padding:.3rem .7rem; border-radius:999px; font-size:.82rem; }}
-  .actions {{ margin:0 0 1.75rem; }}
-  .btn {{ display:inline-block; background:#1b2b22; border:1px solid #2f6f4a;
-          color:var(--green); padding:.5rem .9rem; border-radius:8px;
-          text-decoration:none; font-size:.9rem; }}
-  .btn:hover {{ background:#203a2b; }}
-  section.year {{ margin:0 0 2rem; }}
-  h2 {{ color:var(--green); font-size:1.15rem;
-        border-bottom:1px solid var(--line); padding-bottom:.4rem; margin:0 0 .5rem; }}
-  table {{ border-collapse:collapse; width:100%; }}
-  th {{ text-align:left; color:#8b93ab; font-weight:600; font-size:.78rem;
-        text-transform:uppercase; letter-spacing:.04em; padding:.4rem .6rem; }}
-  td {{ padding:.35rem .6rem; border-top:1px solid var(--line); font-size:.9rem; }}
-  td.day {{ color:#aeb4c8; white-space:nowrap; }}
-  td.time {{ font-family:ui-monospace,monospace; color:#fff; text-align:right;
-             white-space:nowrap; }}
-  td.range {{ font-family:ui-monospace,monospace; color:#7b84a0; font-size:.82rem;
-              white-space:nowrap; }}
-  tr:hover td {{ background:#161627; }}
-  .barcell {{ width:34%; }}
-  .bar {{ display:block; height:9px; border-radius:5px; background:var(--green);
-          min-width:4px; }}
-  .bar.warn {{ background:var(--warn); }}
-  .bar.slow {{ background:var(--slow); }}
-  td.status {{ color:var(--green); text-align:center; }}
-  tr.s-fail td.status, tr.s-timeout td.status {{ color:var(--slow); }}
-  .slow-list {{ list-style:none; padding:0; margin:.25rem 0 0; }}
-  .slow-list li {{ padding:.3rem 0; border-top:1px solid var(--line);
-                   font-size:.9rem; color:#b9c0d4; }}
-  .slow-list strong {{ font-family:ui-monospace,monospace; color:#fff; }}
-  footer {{ margin-top:2.5rem; color:#6f7691; font-size:.8rem; }}
-  a {{ color:var(--green); }}
-</style>
-</head>
-<body>
-<div class="wrap">
-  <h1>{STAR} Advent of Code &mdash; Benchmarks</h1>
-  <p class="subtitle">Median solution times, measured automatically by GitHub
-  Actions. Puzzle inputs are encrypted; answers are verified by hash and never
-  shown.</p>
-  <div class="chips">{meta_chips}</div>
-  <div class="actions"><a class="btn" href="benchmarks.json">&#8681; benchmarks.json</a></div>
-  {"".join(sections)}
-  <section>
-    <h2>Slowest solutions</h2>
-    <ul class="slow-list">{slow_items}</ul>
-  </section>
-  <footer>Generated {generated} &middot; median of {runs} runs/part &middot; Python {python_ver}</footer>
-</div>
-</body>
-</html>
-"""
+    parts = sum(len(rows["rows"]) for rows in context["years"])
+    print(
+        f"Built {args.out / 'index.html'} ({len(context['years'])} years, {parts} parts, "
+        f"{len(runs)} runs in history)"
+    )
 
-(DOCS / "index.html").write_text(html)
-print(
-    f"Built docs/index.html ({len(years)} years, "
-    f"{sum(len(d) for d in years.values())} days, {len(flat)} parts)"
-)
+
+if __name__ == "__main__":
+    main()

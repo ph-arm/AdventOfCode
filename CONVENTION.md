@@ -22,8 +22,10 @@ AdventOfCode/
 ├── BENCHMARK.md            # generated timing report (answer-free)
 ├── encrypt_inputs.sh       # age-encrypt every year's input.txt
 ├── decrypt_inputs.sh       # age-decrypt every year's input.txt.age
-├── requirements.txt        # runtime deps, pinned (numpy, Pillow, xxhash, sympy, matplotlib)
-├── requirements-dev.txt    # lint/type deps, pinned (ruff, mypy, radon)
+├── requirements.txt        # runtime deps (numpy, Pillow, xxhash, sympy, matplotlib)
+├── requirements-dev.txt    # lint/type deps (ruff, mypy, radon)
+├── requirements-site.txt   # Pages site build deps, pinned (Jinja2)
+
 ├── pyproject.toml
 ├── LICENSE
 ├── .github/
@@ -31,7 +33,11 @@ AdventOfCode/
 │   ├── workflows/lint.yml      # ruff + mypy + radon quality gate
 │   ├── dependabot.yml          # weekly bump PRs for pinned pip deps + GitHub Actions
 │   ├── age-public-key.txt      # age recipient (safe to commit)
-│   └── scripts/build_site.py   # renders docs/index.html from benchmarks.json
+│   ├── scripts/build_site.py   # renders docs/index.html from benchmarks + history
+│   ├── site/index.html.j2      # page template (all markup)
+│   ├── site/style.css          # page styling (matches the p-a.dev theme)
+│   ├── site/sample/            # made-up data the lint job builds the site from
+│   └── scripts/update_history.py  # appends the current run to docs/history.json
 └── CONVENTION.md
 ```
 
@@ -193,20 +199,42 @@ AdventOfCodeXXXX/day_NN/
 
 Python **3.14** is used across both workflows.
 
-### Workflow: `.github/workflows/aoc.yml` (benchmark + deploy)
+### Workflow: `.github/workflows/aoc.yml` (benchmark + history + deploy)
+
+Two jobs, so the puzzle code never runs with write access:
+
+**`benchmark`** (read-only):
 
 1. Installs runtime deps via `pip install -r requirements.txt`
 2. Installs `age` from the Ubuntu repos (`apt-get install -y age`)
 3. Decrypts all `input.txt.age` files using the `AGE_SECRET_KEY` secret
 4. Benchmarks every solution (median of 5 runs, `BENCH_RUNS: "5"`) and writes
    `docs/benchmarks.json` — timings and hash-verification status only, **no answers**
-5. Builds the static site (`build_site.py`) from that JSON and deploys `docs/`
-   to GitHub Pages
+5. Passes `benchmarks.json` to the next job as a workflow artifact
+
+**`publish`** (`contents: write` + Pages permissions; runs no puzzle code):
+
+1. Downloads `history.json` from the `benchmark-history` GitHub release. Only a
+   missing release (the very first run) starts a new history; any other error
+   fails the job, so the history can't be wiped by a transient failure
+2. Appends this run with `update_history.py` (per-year totals and every part's
+   median, plus commit and run links — timings only)
+3. Builds the static site (`build_site.py`) and uploads `history.json` back to the
+   release (created on the first run, `--latest=false` so it never shows as the
+   repo's latest release)
+4. Deploys `docs/` to GitHub Pages
+
+Runs share one concurrency group with `cancel-in-progress: false`: a new push
+waits for the running workflow instead of cancelling it mid-update.
 
 ### Workflow: `.github/workflows/lint.yml` (quality gate)
 
-Runs on pushes to `main` and on pull requests. Installs `requirements-dev.txt`,
-then runs the full gate: `radon mi . && ruff check . && ruff format . --check && mypy .`.
+Runs on pushes to `main` and on pull requests. Installs `requirements-dev.txt` and
+`requirements-site.txt`, then runs the full gate:
+`radon mi . && ruff check . && ruff format . --check && mypy .`. A separate
+"Build site from sample data" step then builds the Pages site from the made-up data
+in `.github/site/sample/`, so a broken template or builder fails the pull request
+instead of the deploy on `main`.
 
 ### Dependencies: pinned + Dependabot
 
@@ -222,8 +250,20 @@ before merging a runtime bump (numpy, sympy, ...) to confirm answers still match
 
 - **`benchmark.py`**: Benchmarks solutions (median of N runs) and emits
   `BENCHMARK.md` + `docs/benchmarks.json` (timings and status, never answers)
-- **`.github/scripts/build_site.py`**: Renders `docs/index.html` — an AoC-themed,
-  times-only page — from `docs/benchmarks.json`
+- **`.github/scripts/build_site.py`**: Renders the times-only page from
+  `benchmarks.json` and (if present) `history.json`: years newest first with only
+  the latest expanded, each part's change vs. the previous run, a chart of the total
+  time per year over all runs, and the recent runs. Python only prepares the data;
+  the markup lives in the Jinja2 template `.github/site/index.html.j2` and the
+  styling in `.github/site/style.css` (copied next to `index.html`). The look
+  matches the Hydeout theme of [p-a.dev](https://p-a.dev) and loads its Abril
+  Fatface title font from there. `--data DIR --out DIR` pick the input and output
+  folders (default `docs/` for both). The template uses `StrictUndefined`, so a
+  typo fails the build. Without `history.json` (e.g. locally) it shows the
+  current run only
+- **`.github/scripts/update_history.py`**: Appends the current
+  `docs/benchmarks.json` to `docs/history.json`; running it twice on the same run
+  adds it only once
 
 ## Linting & Formatting Workflow
 
@@ -239,6 +279,7 @@ ruff format .
 
 # Verify the full gate (what lint.yml runs)
 radon mi . && ruff check . && ruff format . --check && mypy .
+python .github/scripts/build_site.py --data .github/site/sample --out /tmp/site
 ```
 
 ### Answer Verification
@@ -270,6 +311,7 @@ All checks are verified in GitHub Actions (`lint.yml`):
 - `ruff check .` — linting
 - `ruff format . --check` — formatting
 - `mypy .` — type-checking of shared tooling
+- `build_site.py --data .github/site/sample` — the Pages site still builds
 
 ## Normalization Rules
 
